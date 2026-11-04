@@ -1,0 +1,27 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Função auxiliar para checar se o usuário está autenticado
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Coleção de Usuários Autorizados pelo Admin
+    match /usuarios_autorizados/{usuarioId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    // Coleção de Cerimonial em Tempo Real
+    match /cerimonial/{documento} {
+      allow read, write: if isAuthenticated();
+    }
+
+    // Demais coleções operacionais
+    match /{document=**} {
+      allow read, write: if isAuthenticated();
+    }
+  }
+}
