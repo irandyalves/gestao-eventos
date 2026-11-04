@@ -78,7 +78,7 @@ Desenvolvido para coordenar **4 Tablets de Apoio** e **1 Tablet de Púlpito** co
 
 ## 💻 Como Rodar o Sistema Localmente
 
-No terminal, dentro da pasta do projeto (`f:\_SISTEMAS\GESTOR EVENTOS`):
+No terminal, dentro da pasta do projeto (`d:\_SISTEMAS\GESTAO EVENTOS`):
 
 ```bash
 # Iniciar o servidor de desenvolvimento
