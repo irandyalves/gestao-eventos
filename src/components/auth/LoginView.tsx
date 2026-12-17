@@ -11,7 +11,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const usuariosCadastrados = authService.getUsuarios();
-  const isPrimeiroAcesso = usuariosCadastrados.length === 0;
+  const isPrimeiroAcesso = !isFirebaseConfigured && usuariosCadastrados.length === 0;
 
   const handleGoogleLogin = async () => {
     try {

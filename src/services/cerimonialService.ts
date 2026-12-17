@@ -1,5 +1,6 @@
 import { AutoridadeCerimonial, CerimonialConfig, CerimonialState, EtapaFalaOrador, StatusChegada } from '../types/cerimonial';
-import { db, isFirebaseConfigured } from './firebase';
+import { auth, db, isFirebaseConfigured } from './firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 
 const STORAGE_KEY = 'sigec_cerimonial_state_v1';
@@ -188,10 +189,16 @@ class CerimonialService {
       });
 
       // Se Firebase configurado com chaves reais, conectar listener Firestore
+      // (só depois do login: as regras do Firestore negam leitura anônima)
       if (isFirebaseConfigured) {
         try {
           const docRef = doc(db, 'cerimonial_salas', 'congresso_principal');
-          onSnapshot(docRef, (snapshot) => {
+          let pararEscuta: (() => void) | null = null;
+          onAuthStateChanged(auth, (usuario) => {
+            pararEscuta?.();
+            pararEscuta = null;
+            if (!usuario) return;
+            pararEscuta = onSnapshot(docRef, (snapshot) => {
             if (snapshot.exists()) {
               const remoteData = snapshot.data() as CerimonialState;
               if (remoteData) {
@@ -200,6 +207,7 @@ class CerimonialService {
                 this.notifyListeners();
               }
             }
+            }, (erro) => console.warn('Sem acesso ao cerimonial na nuvem:', erro));
           });
         } catch (fbErr) {
           console.warn('Conexão realtime Firebase Firestore indisponível, usando fallback local/broadcast:', fbErr);

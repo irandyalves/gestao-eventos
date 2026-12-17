@@ -10,7 +10,7 @@ import {
   setDoc, 
   deleteDoc, 
   onSnapshot, 
-  getDocs,
+  getDoc,
   query,
   updateDoc
 } from 'firebase/firestore';
@@ -19,6 +19,7 @@ import { UsuarioAutorizado, UsuarioLogado, UserRole } from '../types/auth';
 
 const STORAGE_KEY_USUARIOS = 'sigec_usuarios_autorizados_v1';
 const STORAGE_KEY_AUTH_LOCAL = 'sigec_auth_mock_session_v1';
+const ADMIN_PRINCIPAL = 'irandyalves@gmail.com';
 const AUTH_BROADCAST_CHANNEL = 'sigec_auth_broadcast_sync';
 
 // Usuários iniciais de exemplo/modelo para quando não houver nenhum no storage local
@@ -149,7 +150,8 @@ class AuthService {
       throw new Error(`O e-mail ${emailLimpo} já está cadastrado no sistema.`);
     }
 
-    const id = 'user_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6);
+    // O ID é o próprio e-mail: é assim que as regras do Firestore conferem o acesso
+    const id = emailLimpo;
     const novoUsuario: UsuarioAutorizado = {
       id,
       email: emailLimpo,
@@ -223,7 +225,7 @@ class AuthService {
     // Se a lista de usuários estiver totalmente vazia, estamos em modo Bootstrap:
     // A primeira conta Google que logar será alçada a Administrador!
     const listaAtivos = this.usuariosCache.filter((u) => u.ativo);
-    if (this.usuariosCache.length === 0) {
+    if (!isFirebaseConfigured && this.usuariosCache.length === 0) {
       return {
         autorizado: true,
         isAdmin: true,
@@ -261,6 +263,37 @@ class AuthService {
   }
 
   /**
+   * Busca no banco o cadastro do e-mail logado (cada pessoa só consegue ler o próprio)
+   */
+  private async carregarCadastroProprio(email: string): Promise<void> {
+    if (!isFirebaseConfigured || !db) return;
+    const id = email.trim().toLowerCase();
+    try {
+      const snap = await getDoc(doc(db, 'usuarios_autorizados', id));
+      this.usuariosCache = this.usuariosCache.filter((u) => u.email.toLowerCase() !== id);
+      if (snap.exists()) {
+        this.usuariosCache.push({ ...(snap.data() as UsuarioAutorizado), id: snap.id });
+      } else if (id === ADMIN_PRINCIPAL) {
+        const master: UsuarioAutorizado = {
+          id,
+          email: id,
+          nome: 'Irandy Alves',
+          cargo: 'Administrador Master do Sistema',
+          role: 'admin',
+          ativo: true,
+          cadastradoPor: 'Sistema',
+          criadoEm: new Date().toISOString()
+        };
+        await setDoc(doc(db, 'usuarios_autorizados', id), master);
+        this.usuariosCache.push(master);
+      }
+      this.salvarLocalStorage(this.usuariosCache);
+    } catch (error) {
+      console.warn('Não foi possível ler o cadastro. Utilizando cache local.', error);
+    }
+  }
+
+  /**
    * Realiza login com o Google
    */
   public async loginComGoogle(): Promise<UsuarioLogado> {
@@ -276,6 +309,7 @@ class AuthService {
       authNome = user.displayName || user.email || 'Usuário Google';
       authUid = user.uid;
       authPhoto = user.photoURL || '';
+      await this.carregarCadastroProprio(authEmail);
     } else {
       // Simulação para quando rodar sem chaves do Firebase
       // Solicita ou usa conta padrão de desenvolvimento
@@ -397,6 +431,7 @@ class AuthService {
           return;
         }
 
+        await this.carregarCadastroProprio(fbUser.email);
         const check = this.verificarPermissao(fbUser.email);
         if (!check.autorizado) {
           this.salvarSessaoLocal(null);

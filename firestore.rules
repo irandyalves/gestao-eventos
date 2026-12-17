@@ -1,27 +1,37 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Função auxiliar para checar se o usuário está autenticado
-    function isAuthenticated() {
-      return request.auth != null;
+    function email() {
+      return request.auth.token.email.lower();
     }
-
-    // Coleção de Usuários Autorizados pelo Admin
-    match /usuarios_autorizados/{usuarioId} {
-      allow read: if isAuthenticated();
-      allow write: if isAuthenticated();
+    function logado() {
+      return request.auth != null && request.auth.token.email_verified == true;
     }
-
-    // Coleção de Cerimonial em Tempo Real
-    match /cerimonial/{documento} {
-      allow read, write: if isAuthenticated();
+    function superAdmin() {
+      return logado() && email() == 'irandyalves@gmail.com';
     }
-
-    // Demais coleções operacionais
-    match /{document=**} {
-      allow read, write: if isAuthenticated();
+    // O ID do cadastro é o próprio e-mail, em minúsculas
+    function cadastro() {
+      return /databases/$(database)/documents/usuarios_autorizados/$(email());
+    }
+    function cadastrado() {
+      return logado() && exists(cadastro()) && get(cadastro()).data.ativo == true;
+    }
+    function autorizado() {
+      return superAdmin() || cadastrado();
+    }
+    function admin() {
+      return superAdmin() || (cadastrado() && get(cadastro()).data.role == 'admin');
+    }
+    match /usuarios_autorizados/{id} {
+      allow get: if logado() && (id == email() || admin());
+      allow list: if admin();
+      allow create, delete: if admin();
+      allow update: if admin() || (cadastrado() && id == email()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ultimoAcesso']));
+    }
+    match /cerimonial_salas/{id} {
+      allow read, write: if autorizado();
     }
   }
 }
